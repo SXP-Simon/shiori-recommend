@@ -539,17 +539,20 @@ abstract final class RecommendationEngine {
     final nonCooling = all
         .where((v) => v.stage != FacetLifecycleStage.cooling)
         .toList();
+    final nonCoolingTopical = nonCooling
+        .where((v) => v.facet.kind.isTopical)
+        .toList();
     FacetVitality? primaryFacet;
-    if (positiveFacets.isNotEmpty ||
-        nonCooling.any((v) => v.override == FacetOverride.boost)) {
-      primaryFacet = nonCooling
+    if (positiveFacets.any((v) => v.facet.kind.isTopical) ||
+        nonCoolingTopical.any((v) => v.override == FacetOverride.boost)) {
+      primaryFacet = nonCoolingTopical
           .where((v) => v.stage != FacetLifecycleStage.sprouting)
           .firstOrNull;
-      primaryFacet ??= nonCooling.firstOrNull;
+      primaryFacet ??= nonCoolingTopical.firstOrNull;
     }
     FacetVitality? secondaryFacet;
     if (primaryFacet != null) {
-      final others = nonCooling
+      final others = nonCoolingTopical
           .where((v) => v.facet != primaryFacet!.facet)
           .toList();
       if (primaryFacet.stage == FacetLifecycleStage.core) {

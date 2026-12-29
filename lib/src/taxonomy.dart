@@ -1,5 +1,27 @@
 /// Semantic dimension of an anime feature facet.
-enum FacetKind { genre, setting, mood, origin, format, era, studio, theme }
+enum FacetKind {
+  genre,
+  setting,
+  mood,
+  origin,
+  format,
+  era,
+  studio,
+  theme;
+
+  /// Whether this dimension represents content taste rather than format,
+  /// release era, source medium, or studio metadata.
+  bool get isTopical => switch (this) {
+    FacetKind.genre ||
+    FacetKind.setting ||
+    FacetKind.mood ||
+    FacetKind.theme => true,
+    FacetKind.origin ||
+    FacetKind.format ||
+    FacetKind.era ||
+    FacetKind.studio => false,
+  };
+}
 
 /// Canonical, language-independent feature key shared across catalogs.
 final class FacetKey {
@@ -21,6 +43,14 @@ final class FacetKey {
       if (kind.name == kindName) return FacetKey(kind, id);
     }
     return null;
+  }
+
+  /// Returns `true` when [query] is empty or matches the Chinese or English label.
+  bool matchesQuery(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return label(chinese: true).toLowerCase().contains(q) ||
+        label(chinese: false).toLowerCase().contains(q);
   }
 
   /// Localized display label for this facet value.
@@ -106,6 +136,12 @@ abstract final class AnimeTaxonomy {
       ('武侠', 'Wuxia'),
       ('美食', 'Gourmet'),
       ('职场', 'Workplace'),
+      ('轻百', 'CGDCT'),
+      ('智斗', 'Mind Games'),
+      ('公路', 'Road Trip'),
+      ('社团', 'School Club'),
+      ('家庭', 'Family'),
+      ('军事', 'Military'),
     ],
     FacetKind.setting: [
       ('异世界', 'Isekai'),
@@ -121,6 +157,12 @@ abstract final class AnimeTaxonomy {
       ('性转', 'Gender Bender'),
       ('龙傲天', 'OP Protagonist'),
       ('凤傲天', 'OP Heroine'),
+      ('太空', 'Space'),
+      ('蒸汽朋克', 'Steampunk'),
+      ('反乌托邦', 'Dystopian'),
+      ('架空', 'Alternate World'),
+      ('克苏鲁', 'Cosmic Horror'),
+      ('时间循环', 'Time Loop'),
     ],
     FacetKind.mood: [
       ('热血', 'Shonen Energy'),
@@ -130,6 +172,9 @@ abstract final class AnimeTaxonomy {
       ('纯爱', 'Wholesome Romance'),
       ('友情', 'Friendship'),
       ('致郁', 'Melancholic'),
+      ('悬念', 'Suspense'),
+      ('荒诞', 'Absurdist'),
+      ('浪漫', 'Romantic'),
     ],
     FacetKind.origin: [
       ('原创', 'Original'),
@@ -162,11 +207,41 @@ abstract final class AnimeTaxonomy {
       ('少女向', 'Shoujo'),
       ('青年向', 'Seinen'),
       ('女性向', 'Josei'),
+      ('大女主', 'Female Lead'),
+      ('反派', 'Anti-Hero'),
+      ('青梅竹马', 'Childhood Friends'),
+      ('生存', 'Survival'),
+      ('复仇', 'Revenge'),
+      ('成长', 'Coming of Age'),
     ],
   };
 
   static final Map<String, FacetKey> _index = _buildIndex();
   static final Map<String, String> _enLabels = _buildEnLabels();
+
+  static final Map<FacetKind, List<FacetKey>> _byKind = {
+    for (final entry in _canonical.entries)
+      entry.key: List.unmodifiable([
+        for (final (zh, _) in entry.value) FacetKey(entry.key, zh),
+      ]),
+    FacetKind.era: List.unmodifiable([
+      for (final id in _eraZh.keys) FacetKey(FacetKind.era, id),
+    ]),
+  };
+
+  static final List<FacetKey> _topicalCatalog = List.unmodifiable([
+    ...?_byKind[FacetKind.genre],
+    ...?_byKind[FacetKind.setting],
+    ...?_byKind[FacetKind.mood],
+    ...?_byKind[FacetKind.theme],
+  ]);
+
+  /// Returns canonical [FacetKey] entries for [kind] (empty for dynamic studios).
+  static List<FacetKey> facetsForKind(FacetKind kind) =>
+      _byKind[kind] ?? const [];
+
+  /// All canonical content-taste facets across genre, setting, mood, and theme.
+  static List<FacetKey> get topicalCatalog => _topicalCatalog;
 
   static const Map<String, String> _eraZh = {
     '2025+': '近期新番',
@@ -242,6 +317,112 @@ abstract final class AnimeTaxonomy {
     'shoujo': '少女向',
     'seinen': '青年向',
     'josei': '女性向',
+    'iyashikei': '治愈',
+    'cute girls doing cute things': '轻百',
+    'cgdct': '轻百',
+    '芳文社': '轻百',
+    '萌豚': '萌系',
+    'time manipulation': '时间循环',
+    'time loop': '时间循环',
+    '轮回': '时间循环',
+    'time skip': '穿越',
+    '时空穿越': '穿越',
+    'ensemble cast': '群像',
+    '群像剧': '群像',
+    "boys' love": '耽美',
+    'yaoi': '耽美',
+    'shounen ai': '耽美',
+    "girls' love": '百合',
+    'coming of age': '成长',
+    'revenge': '复仇',
+    'survival': '生存',
+    'battle royale': '生存',
+    '大逃杀': '生存',
+    'space': '太空',
+    'space opera': '太空',
+    '宇宙': '太空',
+    '星际': '太空',
+    'military': '军事',
+    'war': '军事',
+    'steampunk': '蒸汽朋克',
+    'dystopian': '反乌托邦',
+    'post-apocalyptic': '末世',
+    '废土': '末世',
+    '赛博': '赛博朋克',
+    'detective': '推理',
+    'crime': '推理',
+    'police': '推理',
+    '本格推理': '推理',
+    'mind games': '智斗',
+    'gambling': '智斗',
+    'politics': '智斗',
+    '头脑战': '智斗',
+    '心理战': '智斗',
+    '博弈': '智斗',
+    'parody': '荒诞',
+    'surreal comedy': '荒诞',
+    'slapstick': '喜剧',
+    '沙雕': '喜剧',
+    'romantic comedy': '恋爱',
+    'love triangle': '恋爱',
+    '恋爱喜剧': '恋爱',
+    '党争': '恋爱',
+    'childhood friends': '青梅竹马',
+    'school club': '社团',
+    'cute boys doing cute things': '日常',
+    '日常系': '日常',
+    '露营': '日常',
+    'outdoor': '日常',
+    'camping': '日常',
+    'family life': '家庭',
+    'found family': '家庭',
+    'parenthood': '家庭',
+    'work': '职场',
+    'office lady': '职场',
+    '社畜': '职场',
+    'food': '美食',
+    'cooking': '美食',
+    '料理': '美食',
+    'musical': '音乐',
+    'urban fantasy': '都市',
+    'super power': '超能力',
+    'espers': '超能力',
+    'mythology': '奇幻',
+    'folklore': '奇幻',
+    'cultivation': '玄幻',
+    'martial arts': '战斗',
+    'swordplay': '战斗',
+    'real robot': '机战',
+    'super robot': '机战',
+    '萝卜': '机战',
+    '机甲': '机战',
+    'vampire': '吸血鬼',
+    'zombie': '僵尸',
+    'kemonomimi': '兽耳',
+    'tsundere': '傲娇',
+    'villainess': '反派',
+    'anti-hero': '反派',
+    '恶役': '反派',
+    '恶役千金': '反派',
+    'female protagonist': '大女主',
+    'cgi': '3D',
+    'full cgi': '3D',
+    'stop motion': '定格',
+    'cosmic horror': '克苏鲁',
+    'denpa': '电波',
+    'tragedy': '催泪',
+    'philosophy': '致郁',
+    '治愈系': '治愈',
+    '致郁系': '致郁',
+    'virtual world': '网游',
+    'video games': '网游',
+    'e-sports': '网游',
+    'travel': '公路',
+    '公路片': '公路',
+    '轻改': '小说改',
+    '轻小说': '小说改',
+    '游改': '游戏改',
+    'gal改': '游戏改',
   };
 
   static Map<String, FacetKey> _buildIndex() {

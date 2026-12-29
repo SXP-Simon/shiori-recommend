@@ -379,4 +379,105 @@ void main() {
     expect(ledger.isPresetActive(cozy), isFalse);
     expect(ledger.isPresetActive(youth), isTrue);
   });
+
+  test('topicalFacets and persona exclude TV/era/origin/studio metadata', () {
+    const tv = FacetKey(FacetKind.format, 'TV');
+    const era = FacetKey(FacetKind.era, '2025+');
+    const manga = FacetKey(FacetKind.origin, '漫画改');
+    const studio = FacetKey(FacetKind.studio, 'Studio Comet');
+    const sciFi = FacetKey(FacetKind.genre, '科幻');
+    const mystery = FacetKey(FacetKind.genre, '悬疑');
+
+    expect(tv.kind.isTopical, isFalse);
+    expect(era.kind.isTopical, isFalse);
+    expect(manga.kind.isTopical, isFalse);
+    expect(studio.kind.isTopical, isFalse);
+    expect(sciFi.kind.isTopical, isTrue);
+
+    final profile = TasteSeedProfile();
+    for (var i = 0; i < 6; i++) {
+      profile.recordItem(
+        id: 'item-$i',
+        titles: ['Show $i'],
+        facets: {
+          tv,
+          era,
+          manga,
+          studio,
+          if (i < 2) sciFi else if (i == 2) mystery,
+        },
+        weight: 2.0,
+        updatedAt: base,
+        now: base,
+      );
+    }
+    final portrait = RecommendationEngine.buildPortrait(
+      profile: profile,
+      ledger: TasteLedger(),
+      now: base,
+    );
+    expect(portrait.topicalFacets.every((v) => v.facet.kind.isTopical), isTrue);
+    expect(portrait.persona.primaryFacet?.facet.kind.isTopical, isTrue);
+    expect(portrait.persona.secondaryFacet?.facet.kind.isTopical, isTrue);
+    expect(portrait.persona.primaryFacet?.facet, isNot(tv));
+    expect(portrait.persona.primaryFacet?.facet, isNot(era));
+    expect(portrait.persona.primaryFacet?.facet, isNot(manga));
+    expect(portrait.persona.primaryFacet?.facet, isNot(studio));
+  });
+
+  test(
+    'expanded Bangumi and AniList catalog resolves aliases and supports search',
+    () {
+      expect(AnimeTaxonomy.topicalCatalog.length, greaterThanOrEqualTo(80));
+      expect(
+        AnimeTaxonomy.facetsForKind(FacetKind.genre).length,
+        greaterThanOrEqualTo(33),
+      );
+      expect(AnimeTaxonomy.facetsForKind(FacetKind.era).length, 5);
+      expect(AnimeTaxonomy.facetsForKind(FacetKind.studio), isEmpty);
+
+      expect(
+        AnimeTaxonomy.resolve('Iyashikei'),
+        const FacetKey(FacetKind.mood, '治愈'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('CGDCT'),
+        const FacetKey(FacetKind.genre, '轻百'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('芳文社'),
+        const FacetKey(FacetKind.genre, '轻百'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('Time Manipulation'),
+        const FacetKey(FacetKind.setting, '时间循环'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('Ensemble Cast'),
+        const FacetKey(FacetKind.theme, '群像'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('Space'),
+        const FacetKey(FacetKind.setting, '太空'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('萝卜'),
+        const FacetKey(FacetKind.genre, '机战'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('智斗'),
+        const FacetKey(FacetKind.genre, '智斗'),
+      );
+      expect(
+        AnimeTaxonomy.resolve('轻改'),
+        const FacetKey(FacetKind.origin, '小说改'),
+      );
+
+      const cgdct = FacetKey(FacetKind.genre, '轻百');
+      expect(cgdct.matchesQuery(''), isTrue);
+      expect(cgdct.matchesQuery('cgd'), isTrue);
+      expect(cgdct.matchesQuery('轻百'), isTrue);
+      expect(cgdct.matchesQuery('cyber'), isFalse);
+    },
+  );
 }

@@ -300,4 +300,8 @@ final class TastePortrait {
   final List<TasteGuardrailKind> activeGuardrails;
   final Set<FacetKey> starterSeeds;
   final Set<TastePresetKind> activePresets;
+
+  /// Content-taste facets only, excluding format, era, source medium, and studios.
+  List<FacetVitality> get topicalFacets =>
+      allFacets.where((v) => v.facet.kind.isTopical).toList(growable: false);
 }
