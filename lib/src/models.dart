@@ -171,6 +171,50 @@ final class FacetVitality {
       ((affinity.clamp(-1.0, 1.0) + 1.0) * 0.5).clamp(0.0, 1.0);
 }
 
+/// High-level poetic archetype describing the user's current local taste.
+enum TasteArchetypeKind {
+  coldStart,
+  connoisseur,
+  trendsetter,
+  revivalist,
+  explorer,
+  polymath,
+}
+
+/// Protective recommendation health diagnostics detected on device.
+enum TasteGuardrailKind {
+  coldStart,
+  echoChamber,
+  browsingFatigue,
+  overFiltered,
+}
+
+/// Synthesized persona snapshot summarizing the shape and maturity of a
+/// viewer's local taste portrait.
+final class TastePersona {
+  const TastePersona({
+    required this.archetype,
+    this.primaryFacet,
+    this.secondaryFacet,
+    required this.diversityScore,
+    required this.explorationRatio,
+    required this.maturityLevel,
+  });
+
+  final TasteArchetypeKind archetype;
+  final FacetVitality? primaryFacet;
+  final FacetVitality? secondaryFacet;
+
+  /// Normalized Shannon entropy in `[0, 1]` across active positive facets.
+  final double diversityScore;
+
+  /// Share of recommendation score coming from exploration in `[0, 1]`.
+  final double explorationRatio;
+
+  /// Maturity tier from `0` (cold start) to `3` (flourishing).
+  final int maturityLevel;
+}
+
 /// Compositional breakdown describing why a candidate received its score.
 final class ScoreBreakdown {
   const ScoreBreakdown({
@@ -179,6 +223,7 @@ final class ScoreBreakdown {
     required this.qualityHeatScore,
     required this.explorationScore,
     required this.fatiguePenalty,
+    this.sequelPenalty = 0.0,
     required this.totalScore,
     required this.shares,
     required this.dominantComponent,
@@ -191,6 +236,9 @@ final class ScoreBreakdown {
   final double qualityHeatScore;
   final double explorationScore;
   final double fatiguePenalty;
+
+  /// Extra penalty applied to explicit sequels from unseen franchises.
+  final double sequelPenalty;
   final double totalScore;
 
   /// Normalized positive component weights summing to 1.0.
@@ -226,6 +274,14 @@ final class TastePortrait {
     required this.byStage,
     required this.topConversionFacets,
     required this.allFacets,
+    this.persona = const TastePersona(
+      archetype: TasteArchetypeKind.coldStart,
+      diversityScore: 0.0,
+      explorationRatio: 0.14,
+      maturityLevel: 0,
+    ),
+    this.activeGuardrails = const [],
+    this.starterSeeds = const {},
   });
 
   final RecommendationFlavor flavor;
@@ -239,4 +295,7 @@ final class TastePortrait {
   final Map<FacetLifecycleStage, List<FacetVitality>> byStage;
   final List<FacetVitality> topConversionFacets;
   final List<FacetVitality> allFacets;
+  final TastePersona persona;
+  final List<TasteGuardrailKind> activeGuardrails;
+  final Set<FacetKey> starterSeeds;
 }

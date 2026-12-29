@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Added `AnimeTaxonomy.starterFacets` for cold-start onboarding and `AnimeTaxonomy.isLikelySequel` for explicit sequel detection.
+- Added unseen-franchise sequel penalty (`ScoreBreakdown.sequelPenalty`), quality-floored exploration weighting/slot gating, and adaptive anti-monotony relief in `RecommendationEngine`.
+- Added `TasteArchetypeKind`, `TasteGuardrailKind`, `TastePersona`, and `TastePortrait.persona` / `activeGuardrails` / `starterSeeds` diagnostics.
+- Added `TasteLedger.isStarterSeeded`, `toggleStarterFacet`, and non-destructive `relieveFatigue`.
+
 ## 0.1.0
 
 - Initial pure-Dart compositional anime recommendation engine with zero runtime dependencies.

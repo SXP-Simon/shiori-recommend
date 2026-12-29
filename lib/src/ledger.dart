@@ -393,6 +393,49 @@ class TasteLedger {
     }
   }
 
+  /// Returns `true` when [facet] is currently boosted/seeded as a starter pick.
+  bool isStarterSeeded(FacetKey facet) =>
+      _facets[facet]?.override == FacetOverride.boost;
+
+  /// Toggles a cold-start starter facet on or off with a gentle positive
+  /// impulse so brand-new viewers immediately awaken their taste portrait.
+  /// Returns `true` when the facet is seeded after the toggle.
+  bool toggleStarterFacet(FacetKey facet, {DateTime? at}) {
+    final nowMs = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    final entry = _touch(facet, nowMs);
+    if (entry.override == FacetOverride.boost) {
+      entry.override = FacetOverride.normal;
+      if (entry.impressions == 0 &&
+          entry.clicks == 0 &&
+          entry.conversions == 0 &&
+          entry.dismissals == 0) {
+        entry.shortImpulse = 0;
+        entry.longImpulse = 0;
+        _facets.remove(facet);
+      }
+      return false;
+    }
+    entry.override = FacetOverride.boost;
+    entry.shortImpulse = math.max(entry.shortImpulse, 0.65);
+    entry.longImpulse = math.max(entry.longImpulse, 0.45);
+    entry.lastEngagedMs = math.max(entry.lastEngagedMs, nowMs);
+    entry.unclickedStreak = 0;
+    return true;
+  }
+
+  /// Clears unclicked fatigue streaks (and optionally snooze overrides)
+  /// without discarding click or conversion history.
+  void relieveFatigue({bool unsnooze = false, DateTime? at}) {
+    final nowMs = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    for (final entry in _facets.values) {
+      entry.advanceTo(nowMs);
+      entry.unclickedStreak = 0;
+      if (unsnooze && entry.override == FacetOverride.snooze) {
+        entry.override = FacetOverride.normal;
+      }
+    }
+  }
+
   void clearOverrides() {
     for (final entry in _facets.values) {
       entry.override = FacetOverride.normal;

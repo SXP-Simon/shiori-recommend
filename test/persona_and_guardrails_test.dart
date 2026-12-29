@@ -1,0 +1,342 @@
+import 'dart:math' as math;
+
+import 'package:shiori_recommend/shiori_recommend.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final base = DateTime.utc(2026, 12, 1);
+
+  test('AnimeTaxonomy.isLikelySequel detects explicit sequels only', () {
+    expect(AnimeTaxonomy.isLikelySequel(['Frieren Season 2']), isTrue);
+    expect(
+      AnimeTaxonomy.isLikelySequel(['Attack on Titan 2nd Season']),
+      isTrue,
+    );
+    expect(AnimeTaxonomy.isLikelySequel(['Spy x Family Part 2']), isTrue);
+    expect(AnimeTaxonomy.isLikelySequel(['Re:Zero Cour 2']), isTrue);
+    expect(AnimeTaxonomy.isLikelySequel(['Kaguya-sama S3']), isTrue);
+    expect(AnimeTaxonomy.isLikelySequel(['Mob Psycho 100 III']), isTrue);
+    expect(AnimeTaxonomy.isLikelySequel(['某科学超电磁炮 第二季']), isTrue);
+    expect(AnimeTaxonomy.isLikelySequel(['咒术回战 续篇']), isTrue);
+    expect(AnimeTaxonomy.isLikelySequel(['进击的巨人 后篇']), isTrue);
+
+    expect(AnimeTaxonomy.isLikelySequel(['Frieren Season 1']), isFalse);
+    expect(AnimeTaxonomy.isLikelySequel(['1st Season']), isFalse);
+    expect(AnimeTaxonomy.isLikelySequel(['Part 1']), isFalse);
+    expect(AnimeTaxonomy.isLikelySequel(['第一季']), isFalse);
+    expect(AnimeTaxonomy.isLikelySequel(['Violet Evergarden']), isFalse);
+    expect(AnimeTaxonomy.isLikelySequel(['Vivy']), isFalse);
+    expect(AnimeTaxonomy.isLikelySequel(['Mob Psycho 100']), isFalse);
+  });
+
+  test('unseen-franchise sequel penalty spares watched franchises', () {
+    const sciFi = FacetKey(FacetKind.genre, '科幻');
+    final profile = TasteSeedProfile();
+    profile.recordItem(
+      id: 'watched-1',
+      titles: ['Star Odyssey'],
+      facets: {sciFi},
+      weight: 2.0,
+      updatedAt: base,
+      now: base,
+    );
+    final vitalities = RecommendationEngine.evaluateVitalities(
+      profile: profile,
+      now: base,
+    );
+
+    final unseenSequel = RecommendCandidate(
+      id: 'other-s2',
+      titles: ['Mecha Horizon Season 2'],
+      facets: {sciFi},
+      quality: 0.85,
+      trend: 0.8,
+    );
+    final unseenOriginal = RecommendCandidate(
+      id: 'other-s1',
+      titles: ['Mecha Horizon'],
+      facets: {sciFi},
+      quality: 0.85,
+      trend: 0.8,
+    );
+    final watchedSequel = RecommendCandidate(
+      id: 'star-s2',
+      titles: ['Star Odyssey Season 2'],
+      facets: {sciFi},
+      quality: 0.85,
+      trend: 0.8,
+    );
+
+    final unseenS2Score = RecommendationEngine.scoreCandidate(
+      unseenSequel,
+      profile: profile,
+      vitalities: vitalities,
+      flavor: RecommendationFlavor.balanced,
+    );
+    final unseenS1Score = RecommendationEngine.scoreCandidate(
+      unseenOriginal,
+      profile: profile,
+      vitalities: vitalities,
+      flavor: RecommendationFlavor.balanced,
+    );
+    final watchedS2Score = RecommendationEngine.scoreCandidate(
+      watchedSequel,
+      profile: profile,
+      vitalities: vitalities,
+      flavor: RecommendationFlavor.balanced,
+    );
+
+    expect(unseenS2Score.sequelPenalty, closeTo(0.58, 0.001));
+    expect(unseenS1Score.sequelPenalty, 0.0);
+    expect(watchedS2Score.sequelPenalty, 0.0);
+    expect(unseenS1Score.totalScore, greaterThan(unseenS2Score.totalScore));
+    expect(watchedS2Score.totalScore, greaterThan(unseenS2Score.totalScore));
+  });
+
+  test('exploration applies quality floor so acclaimed novel picks win', () {
+    const mystery = FacetKey(FacetKind.genre, '悬疑');
+    const fantasy = FacetKey(FacetKind.genre, '奇幻');
+    final profile = TasteSeedProfile();
+    profile.recordItem(
+      id: 'seed-1',
+      titles: ['Fantasy Tale'],
+      facets: {fantasy},
+      weight: 2.0,
+      updatedAt: base,
+      now: base,
+    );
+    final vitalities = RecommendationEngine.evaluateVitalities(
+      profile: profile,
+      now: base,
+    );
+
+    final highQualityNovel = RecommendCandidate(
+      id: 'novel-good',
+      titles: ['Fog Harbor Mystery'],
+      facets: {mystery},
+      quality: 0.90,
+      trend: 0.30,
+    );
+    final lowQualityNovel = RecommendCandidate(
+      id: 'novel-poor',
+      titles: ['Filler Mystery'],
+      facets: {mystery},
+      quality: 0.15,
+      trend: 0.30,
+    );
+    final highScore = RecommendationEngine.scoreCandidate(
+      highQualityNovel,
+      profile: profile,
+      vitalities: vitalities,
+      flavor: RecommendationFlavor.discovery,
+    );
+    final lowScore = RecommendationEngine.scoreCandidate(
+      lowQualityNovel,
+      profile: profile,
+      vitalities: vitalities,
+      flavor: RecommendationFlavor.discovery,
+    );
+
+    expect(highScore.explorationScore, greaterThan(lowScore.explorationScore));
+    expect(highScore.totalScore, greaterThan(lowScore.totalScore));
+
+    final ranked = RecommendationEngine.rankBatch(
+      [
+        RecommendCandidate(
+          id: 'core-1',
+          titles: ['Fantasy A'],
+          facets: {fantasy},
+          quality: 0.85,
+        ),
+        RecommendCandidate(
+          id: 'core-2',
+          titles: ['Fantasy B'],
+          facets: {fantasy},
+          quality: 0.84,
+        ),
+        lowQualityNovel,
+        highQualityNovel,
+      ],
+      profile,
+      math.Random(7),
+      flavor: RecommendationFlavor.discovery,
+      now: base,
+      limit: 4,
+    );
+    final goodIdx = ranked.indexWhere((p) => p.candidate.id == 'novel-good');
+    final poorIdx = ranked.indexWhere((p) => p.candidate.id == 'novel-poor');
+    expect(goodIdx, lessThan(poorIdx));
+  });
+
+  test(
+    'guardrails detect coldStart, echoChamber, browsingFatigue, and overFiltered',
+    () {
+      const sciFi = FacetKey(FacetKind.genre, '科幻');
+      const fantasy = FacetKey(FacetKind.genre, '奇幻');
+      const comedy = FacetKey(FacetKind.genre, '喜剧');
+      const mystery = FacetKey(FacetKind.genre, '悬疑');
+      const drama = FacetKey(FacetKind.genre, '剧情');
+
+      // Cold start
+      final emptyPortrait = RecommendationEngine.buildPortrait(
+        profile: TasteSeedProfile(),
+        ledger: TasteLedger(),
+        now: base,
+      );
+      expect(emptyPortrait.persona.archetype, TasteArchetypeKind.coldStart);
+      expect(
+        emptyPortrait.activeGuardrails,
+        contains(TasteGuardrailKind.coldStart),
+      );
+      expect(emptyPortrait.persona.maturityLevel, 0);
+
+      // Echo chamber + browsing fatigue + overFiltered
+      final profile = TasteSeedProfile();
+      for (final (id, facet) in [
+        ('p1', sciFi),
+        ('p2', fantasy),
+        ('p3', comedy),
+      ]) {
+        profile.recordItem(
+          id: id,
+          titles: [id],
+          facets: {facet},
+          weight: 1.5,
+          updatedAt: base,
+          now: base,
+        );
+      }
+      final ledger = TasteLedger();
+      for (var i = 0; i < 12; i++) {
+        ledger.recordExposures([
+          RecommendCandidate(id: 'exp-$i', facets: {sciFi, fantasy}),
+        ], at: base);
+      }
+      ledger.recordExposures([
+        RecommendCandidate(id: 'exp-x', facets: {comedy}),
+      ], at: base);
+      ledger.setOverride(mystery, FacetOverride.snooze, at: base);
+      ledger.setOverride(drama, FacetOverride.snooze, at: base);
+      ledger.setOverride(comedy, FacetOverride.snooze, at: base);
+
+      final stressed = RecommendationEngine.buildPortrait(
+        profile: profile,
+        ledger: ledger,
+        now: base,
+      );
+      expect(
+        stressed.activeGuardrails,
+        contains(TasteGuardrailKind.echoChamber),
+      );
+      expect(
+        stressed.activeGuardrails,
+        contains(TasteGuardrailKind.browsingFatigue),
+      );
+      expect(
+        stressed.activeGuardrails,
+        contains(TasteGuardrailKind.overFiltered),
+      );
+    },
+  );
+
+  test(
+    'toggleStarterFacet, relieveFatigue, and persona archetypes work cleanly',
+    () {
+      final ledger = TasteLedger();
+      final seededA = AnimeTaxonomy.starterFacets[0]; // 科幻
+      final seededB = AnimeTaxonomy.starterFacets[1]; // 奇幻
+      final seededC = AnimeTaxonomy.starterFacets[2]; // 日常
+      final seededD = AnimeTaxonomy.starterFacets[3]; // 悬疑
+
+      expect(ledger.toggleStarterFacet(seededA, at: base), isTrue);
+      expect(ledger.isStarterSeeded(seededA), isTrue);
+      expect(ledger.toggleStarterFacet(seededA, at: base), isFalse);
+      expect(ledger.isStarterSeeded(seededA), isFalse);
+      expect(ledger.facets, isEmpty);
+
+      // Seed four diverse starter facets -> leaves coldStart
+      for (final f in [seededA, seededB, seededC, seededD]) {
+        ledger.toggleStarterFacet(f, at: base);
+      }
+      final seededPortrait = RecommendationEngine.buildPortrait(
+        profile: TasteSeedProfile(),
+        ledger: ledger,
+        flavor: RecommendationFlavor.balanced,
+        now: base,
+      );
+      expect(seededPortrait.starterSeeds.length, 4);
+      expect(
+        seededPortrait.activeGuardrails,
+        isNot(contains(TasteGuardrailKind.coldStart)),
+      );
+      expect(seededPortrait.persona.diversityScore, greaterThan(0.9));
+
+      // Explorer archetype
+      final explorerPortrait = RecommendationEngine.buildPortrait(
+        profile: TasteSeedProfile(),
+        ledger: ledger,
+        flavor: RecommendationFlavor.discovery,
+        now: base,
+      );
+      expect(explorerPortrait.persona.archetype, TasteArchetypeKind.explorer);
+
+      // Relieve fatigue clears streaks and optional snoozes while preserving conversions
+      ledger.recordClick(
+        RecommendCandidate(id: 'item-1', facets: {seededA}),
+        at: base,
+      );
+      ledger.recordConversion(
+        itemId: 'item-1',
+        fallbackFacets: {seededA},
+        at: base,
+      );
+      for (var i = 0; i < 8; i++) {
+        ledger.recordExposures([
+          RecommendCandidate(id: 'fat-$i', facets: {seededB}),
+        ], at: base);
+      }
+      ledger.setOverride(seededC, FacetOverride.snooze, at: base);
+      expect(ledger.facets[seededB]!.unclickedStreak, greaterThanOrEqualTo(8));
+      ledger.relieveFatigue(unsnooze: true, at: base);
+      expect(ledger.facets[seededB]!.unclickedStreak, 0);
+      expect(ledger.facets[seededC]!.override, FacetOverride.normal);
+      expect(ledger.facets[seededA]!.conversions, 1);
+
+      // Revivalist archetype when a long-term facet wakes back up
+      final revivalProfile = TasteSeedProfile();
+      revivalProfile.recordItem(
+        id: 'old-1',
+        titles: ['Ancient Sky'],
+        facets: {seededA},
+        weight: 4.0,
+        updatedAt: base.subtract(const Duration(days: 60)),
+        now: base,
+      );
+      revivalProfile.recordItem(
+        id: 'core-1',
+        titles: ['Quiet Garden'],
+        facets: {seededB},
+        weight: 2.0,
+        updatedAt: base.subtract(const Duration(days: 5)),
+        now: base,
+      );
+      final revivalLedger = TasteLedger();
+      for (var i = 0; i < 8; i++) {
+        revivalLedger.recordExposures([
+          RecommendCandidate(id: 'r-$i', facets: {seededA}),
+        ], at: base.subtract(const Duration(days: 2)));
+      }
+      revivalLedger.recordClick(
+        RecommendCandidate(id: 'r-hit', facets: {seededA}),
+        at: base,
+      );
+      final revivalPortrait = RecommendationEngine.buildPortrait(
+        profile: revivalProfile,
+        ledger: revivalLedger,
+        flavor: RecommendationFlavor.revival,
+        now: base,
+      );
+      expect(revivalPortrait.persona.archetype, TasteArchetypeKind.revivalist);
+    },
+  );
+}

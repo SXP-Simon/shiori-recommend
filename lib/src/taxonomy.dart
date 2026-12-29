@@ -317,6 +317,37 @@ abstract final class AnimeTaxonomy {
     caseSensitive: false,
   );
 
+  static final RegExp _sequel = RegExp(
+    r'(?:\b(?:[2-9](?:nd|rd|th)\s+season|season\s*[2-9]|part\s*[2-9]|cour\s*[2-9]|s[2-9]\d?)\b|\b(?:ii|iii|iv|v|vi)\s*$|第[二三四五六七八九十2-9][季期部章篇]|续篇|后篇)',
+    caseSensitive: false,
+  );
+
+  /// Curated starter facets offered to cold-start viewers so they can awaken
+  /// their local taste portrait in a couple of taps.
+  static const List<FacetKey> starterFacets = [
+    FacetKey(FacetKind.genre, '科幻'),
+    FacetKey(FacetKind.genre, '奇幻'),
+    FacetKey(FacetKind.genre, '日常'),
+    FacetKey(FacetKind.genre, '悬疑'),
+    FacetKey(FacetKind.genre, '恋爱'),
+    FacetKey(FacetKind.genre, '喜剧'),
+    FacetKey(FacetKind.genre, '战斗'),
+    FacetKey(FacetKind.mood, '治愈'),
+    FacetKey(FacetKind.mood, '热血'),
+    FacetKey(FacetKind.setting, '赛博朋克'),
+  ];
+
+  /// Returns `true` when any title in [titles] explicitly denotes a sequel
+  /// or later season/part (e.g., `Season 2`, `2nd Season`, `Part 2`, `第二季`,
+  /// trailing `II`/`III`), while leaving first seasons and ordinary titles false.
+  static bool isLikelySequel(Iterable<String> titles) {
+    for (final raw in titles) {
+      final trimmed = raw.trim();
+      if (trimmed.isNotEmpty && _sequel.hasMatch(trimmed)) return true;
+    }
+    return false;
+  }
+
   /// Computes a coarse franchise stem to avoid packing multiple seasons into
   /// the same recommendation batch.
   static String familyOf(String title) {

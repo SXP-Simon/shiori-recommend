@@ -182,14 +182,20 @@ abstract final class RecommendationEngine {
     if (profile.preferDub && candidate.hasDub) {
       affinityRaw += 0.22;
     }
+    final sequelPenalty =
+        (family == null && AnimeTaxonomy.isLikelySequel(candidate.titles))
+        ? 0.58
+        : 0.0;
 
     final qualityHeatRaw =
         (candidate.quality * 0.46 +
                 candidate.trend * 0.38 +
                 (candidate.seasonal ? 0.18 : 0.0))
             .clamp(0.0, 1.0);
-    final explorationRaw = (avgNovelty * 0.72 + (candidate.seasonal ? 0.1 : 0))
-        .clamp(0.0, 1.0);
+    final explorationRaw =
+        ((avgNovelty * 0.72 + (candidate.seasonal ? 0.1 : 0)) *
+                (0.45 + 0.55 * candidate.quality.clamp(0.0, 1.0)))
+            .clamp(0.0, 1.0);
 
     final affinityScore = affinityRaw * flavor.affinityWeight * 1.45;
     final vitalityScore = vitalityRaw * flavor.vitalityWeight * 1.35;
@@ -200,7 +206,8 @@ abstract final class RecommendationEngine {
         1.15;
     final fatiguePenalty =
         avgFatigue * (flavor == RecommendationFlavor.discovery ? 0.28 : 0.16) +
-        batchPenalty;
+        batchPenalty +
+        sequelPenalty;
     final total =
         affinityScore +
         vitalityScore +
@@ -273,6 +280,7 @@ abstract final class RecommendationEngine {
       qualityHeatScore: qualityHeatScore,
       explorationScore: explorationScore,
       fatiguePenalty: fatiguePenalty,
+      sequelPenalty: sequelPenalty,
       totalScore: total,
       shares: shares,
       dominantComponent: dominant,
@@ -282,7 +290,8 @@ abstract final class RecommendationEngine {
   }
 
   /// Selects a diverse, without-replacement batch using Maximal Marginal
-  /// Relevance (MMR), franchise deduplication, and periodic exploration slots.
+  /// Relevance (MMR), franchise deduplication, quality-floored exploration,
+  /// and adaptive anti-monotony relief.
   static List<RecommendedPick> rankBatch(
     Iterable<RecommendCandidate> pool,
     TasteSeedProfile profile,
@@ -303,6 +312,25 @@ abstract final class RecommendationEngine {
       ledger: ledger,
       now: clock,
     );
+    var totalImp = 0;
+    var highFatigueCount = 0;
+    final impCounts = <int>[];
+    for (final v in vitalities.values) {
+      totalImp += v.impressions;
+      if (v.impressions > 0) impCounts.add(v.impressions);
+      if (v.fatigue >= 0.48) highFatigueCount++;
+    }
+    impCounts.sort((a, b) => b.compareTo(a));
+    final top2Imp = impCounts.take(2).fold(0, (a, b) => a + b);
+    final reliefActive =
+        (totalImp >= 10 && top2Imp / totalImp >= 0.68) || highFatigueCount >= 3;
+    final effectiveDiversity = reliefActive
+        ? flavor.diversityPenalty * 1.30
+        : flavor.diversityPenalty;
+    final effectiveStride = reliefActive && flavor.explorationStride > 0
+        ? math.max(2, flavor.explorationStride - 1)
+        : flavor.explorationStride;
+
     final seenIds = <String>{};
     final options = <RecommendedPick>[];
     for (final item in pool) {
@@ -335,8 +363,8 @@ abstract final class RecommendationEngine {
     while (result.length < limit && options.isNotEmpty) {
       final explore =
           !spotlight &&
-          flavor.explorationStride > 0 &&
-          (result.length + 1) % flavor.explorationStride == 0;
+          effectiveStride > 0 &&
+          (result.length + 1) % effectiveStride == 0;
       var best = 0;
       var highest = double.negativeInfinity;
       for (var i = 0; i < options.length; i++) {
@@ -354,10 +382,7 @@ abstract final class RecommendationEngine {
             : overlap / item.facets.length;
         var score =
             pick.score -
-            jaccard *
-                (explore
-                    ? flavor.diversityPenalty * 1.8
-                    : flavor.diversityPenalty);
+            jaccard * (explore ? effectiveDiversity * 1.8 : effectiveDiversity);
         final stem = item.family.isNotEmpty
             ? item.family
             : (item.titles.isNotEmpty
@@ -365,6 +390,7 @@ abstract final class RecommendationEngine {
                   : '');
         if (stem.isNotEmpty && families.contains(stem)) score -= 0.85;
         if (explore &&
+            item.quality >= 0.45 &&
             pick.breakdown.dominantComponent !=
                 RecommendationComponent.affinity) {
           score += 0.28 + (1.0 - item.trend) * 0.16;
@@ -387,7 +413,8 @@ abstract final class RecommendationEngine {
     return result;
   }
 
-  /// Builds a full [TastePortrait] snapshot for inspection and tuning.
+  /// Builds a full [TastePortrait] snapshot including synthesized
+  /// [TastePersona] and active protective [TasteGuardrailKind] diagnostics.
   static TastePortrait buildPortrait({
     required TasteSeedProfile profile,
     TasteLedger? ledger,
@@ -404,6 +431,7 @@ abstract final class RecommendationEngine {
     var totalImp = 0;
     var totalClicks = 0;
     var totalConvs = 0;
+    final impCounts = <int>[];
     final byStage = <FacetLifecycleStage, List<FacetVitality>>{
       for (final stage in FacetLifecycleStage.values) stage: [],
     };
@@ -411,6 +439,7 @@ abstract final class RecommendationEngine {
       totalImp += v.impressions;
       totalClicks += v.clicks;
       totalConvs += v.conversions;
+      if (v.impressions > 0) impCounts.add(v.impressions);
       byStage[v.stage]!.add(v);
     }
     int compareVitality(FacetVitality a, FacetVitality b) {
@@ -462,6 +491,125 @@ abstract final class RecommendationEngine {
           flavor.explorationWeight;
     }
 
+    final positiveFacets = all
+        .where((v) => v.affinity > 0.05 || v.clicks > 0 || v.conversions > 0)
+        .toList();
+    final double diversityScore;
+    if (positiveFacets.isEmpty) {
+      diversityScore = 0.0;
+    } else if (positiveFacets.length == 1) {
+      diversityScore = 0.25;
+    } else {
+      final weights = [
+        for (final v in positiveFacets) math.max(0.05, v.strength),
+      ];
+      final weightSum = weights.fold(0.0, (a, b) => a + b);
+      var entropy = 0.0;
+      for (final w in weights) {
+        final p = w / weightSum;
+        if (p > 0) entropy -= p * math.log(p);
+      }
+      diversityScore = (entropy / math.log(weights.length)).clamp(0.0, 1.0);
+    }
+
+    impCounts.sort((a, b) => b.compareTo(a));
+    final top2ImpShare = totalImp > 0
+        ? impCounts.take(2).fold(0, (a, b) => a + b) / totalImp
+        : 0.0;
+    final fatigueCount = vitalities.values
+        .where((v) => v.fatigue >= 0.48)
+        .length;
+    final snoozedCount = vitalities.values
+        .where((v) => v.override == FacetOverride.snooze)
+        .length;
+
+    final isColdStart =
+        positiveFacets.length < 2 && (totalClicks + totalConvs) < 2;
+    final guardrails = <TasteGuardrailKind>[
+      if (isColdStart) TasteGuardrailKind.coldStart,
+      if (!isColdStart &&
+          ((totalImp >= 10 && top2ImpShare >= 0.68) ||
+              (positiveFacets.length >= 3 && diversityScore < 0.34)))
+        TasteGuardrailKind.echoChamber,
+      if (fatigueCount >= 2 || (totalImp >= 14 && totalClicks == 0))
+        TasteGuardrailKind.browsingFatigue,
+      if (snoozedCount >= 3) TasteGuardrailKind.overFiltered,
+    ];
+
+    final nonCooling = all
+        .where((v) => v.stage != FacetLifecycleStage.cooling)
+        .toList();
+    FacetVitality? primaryFacet;
+    if (positiveFacets.isNotEmpty ||
+        nonCooling.any((v) => v.override == FacetOverride.boost)) {
+      primaryFacet = nonCooling
+          .where((v) => v.stage != FacetLifecycleStage.sprouting)
+          .firstOrNull;
+      primaryFacet ??= nonCooling.firstOrNull;
+    }
+    FacetVitality? secondaryFacet;
+    if (primaryFacet != null) {
+      final others = nonCooling
+          .where((v) => v.facet != primaryFacet!.facet)
+          .toList();
+      if (primaryFacet.stage == FacetLifecycleStage.core) {
+        secondaryFacet = others
+            .where(
+              (v) =>
+                  v.stage == FacetLifecycleStage.rising ||
+                  v.stage == FacetLifecycleStage.reviving,
+            )
+            .firstOrNull;
+      }
+      secondaryFacet ??= others.firstOrNull;
+    }
+
+    final explorationRatio =
+        (componentShares[RecommendationComponent.exploration] ??
+                flavor.explorationWeight)
+            .clamp(0.0, 1.0);
+    final hasReviving =
+        (byStage[FacetLifecycleStage.reviving] ?? const []).isNotEmpty;
+    final risingCount =
+        (byStage[FacetLifecycleStage.rising] ?? const []).length;
+    final TasteArchetypeKind archetype;
+    if (isColdStart) {
+      archetype = TasteArchetypeKind.coldStart;
+    } else if (hasReviving &&
+        (flavor == RecommendationFlavor.revival ||
+            primaryFacet?.stage == FacetLifecycleStage.reviving ||
+            secondaryFacet?.stage == FacetLifecycleStage.reviving)) {
+      archetype = TasteArchetypeKind.revivalist;
+    } else if (flavor == RecommendationFlavor.discovery ||
+        explorationRatio >= 0.30) {
+      archetype = TasteArchetypeKind.explorer;
+    } else if (risingCount >= 2 &&
+        (primaryFacet?.stage == FacetLifecycleStage.rising ||
+            flavor == RecommendationFlavor.revival)) {
+      archetype = TasteArchetypeKind.trendsetter;
+    } else if (positiveFacets.length >= 4 && diversityScore >= 0.68) {
+      archetype = TasteArchetypeKind.polymath;
+    } else {
+      archetype = TasteArchetypeKind.connoisseur;
+    }
+
+    final int maturityLevel;
+    if (isColdStart) {
+      maturityLevel = 0;
+    } else if (totalConvs == 0 && positiveFacets.length < 4) {
+      maturityLevel = 1;
+    } else if (totalConvs < 3) {
+      maturityLevel = 2;
+    } else {
+      maturityLevel = 3;
+    }
+
+    final starterSeeds = <FacetKey>{
+      if (ledger != null)
+        for (final f in AnimeTaxonomy.starterFacets)
+          if (ledger.isStarterSeeded(f)) f,
+    };
+
     return TastePortrait(
       flavor: flavor,
       totalImpressions: totalImp,
@@ -476,6 +624,16 @@ abstract final class RecommendationEngine {
       byStage: byStage,
       topConversionFacets: topConversions.take(8).toList(growable: false),
       allFacets: all,
+      persona: TastePersona(
+        archetype: archetype,
+        primaryFacet: primaryFacet,
+        secondaryFacet: secondaryFacet,
+        diversityScore: diversityScore,
+        explorationRatio: explorationRatio,
+        maturityLevel: maturityLevel,
+      ),
+      activeGuardrails: List.unmodifiable(guardrails),
+      starterSeeds: Set.unmodifiable(starterSeeds),
     );
   }
 }
