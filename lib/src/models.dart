@@ -282,6 +282,7 @@ final class TastePortrait {
     ),
     this.activeGuardrails = const [],
     this.starterSeeds = const {},
+    this.activePresets = const {},
   });
 
   final RecommendationFlavor flavor;
@@ -298,4 +299,5 @@ final class TastePortrait {
   final TastePersona persona;
   final List<TasteGuardrailKind> activeGuardrails;
   final Set<FacetKey> starterSeeds;
+  final Set<TastePresetKind> activePresets;
 }

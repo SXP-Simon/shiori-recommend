@@ -606,8 +606,13 @@ abstract final class RecommendationEngine {
 
     final starterSeeds = <FacetKey>{
       if (ledger != null)
-        for (final f in AnimeTaxonomy.starterFacets)
-          if (ledger.isStarterSeeded(f)) f,
+        for (final entry in ledger.facets.entries)
+          if (entry.value.override == FacetOverride.boost) entry.key,
+    };
+    final activePresets = <TastePresetKind>{
+      if (ledger != null)
+        for (final preset in AnimeTaxonomy.presets)
+          if (ledger.isPresetActive(preset)) preset.kind,
     };
 
     return TastePortrait(
@@ -634,6 +639,7 @@ abstract final class RecommendationEngine {
       ),
       activeGuardrails: List.unmodifiable(guardrails),
       starterSeeds: Set.unmodifiable(starterSeeds),
+      activePresets: Set.unmodifiable(activePresets),
     );
   }
 }

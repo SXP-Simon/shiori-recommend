@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Added `TastePresetKind`, `TastePreset`, and five ready-to-use `AnimeTaxonomy.presets` bundles (`cozyEveryday`, `actionHype`, `mysteryTwists`, `sciFiFantasy`, `youthRomance`).
+- Added `TasteLedger.isPresetActive`, `TasteLedger.togglePreset`, and `TastePortrait.activePresets`.
+- Updated `TastePortrait.starterSeeds` to report every boosted facet in the ledger (including preset facets beyond `starterFacets`).
+
 ## 0.2.0
 
 - Added `AnimeTaxonomy.starterFacets` for cold-start onboarding and `AnimeTaxonomy.isLikelySequel` for explicit sequel detection.

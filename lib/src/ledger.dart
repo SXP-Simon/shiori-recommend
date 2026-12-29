@@ -423,6 +423,29 @@ class TasteLedger {
     return true;
   }
 
+  /// Returns `true` when every facet in [preset] is currently boosted/seeded.
+  bool isPresetActive(TastePreset preset) =>
+      preset.facets.isNotEmpty && preset.facets.every(isStarterSeeded);
+
+  /// Toggles a [TastePreset] bundle on or off in one tap. Returns `true` when
+  /// the bundle is active after toggling.
+  bool togglePreset(TastePreset preset, {DateTime? at}) {
+    if (isPresetActive(preset)) {
+      for (final facet in preset.facets) {
+        if (isStarterSeeded(facet)) {
+          toggleStarterFacet(facet, at: at);
+        }
+      }
+      return false;
+    }
+    for (final facet in preset.facets) {
+      if (!isStarterSeeded(facet)) {
+        toggleStarterFacet(facet, at: at);
+      }
+    }
+    return true;
+  }
+
   /// Clears unclicked fatigue streaks (and optionally snooze overrides)
   /// without discarding click or conversion history.
   void relieveFatigue({bool unsnooze = false, DateTime? at}) {

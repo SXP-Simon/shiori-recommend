@@ -339,4 +339,44 @@ void main() {
       expect(revivalPortrait.persona.archetype, TasteArchetypeKind.revivalist);
     },
   );
+
+  test('TastePreset bundles toggle cleanly and populate portrait fields', () {
+    final ledger = TasteLedger();
+    final cozy = AnimeTaxonomy.presets.firstWhere(
+      (p) => p.kind == TastePresetKind.cozyEveryday,
+    );
+    final youth = AnimeTaxonomy.presets.firstWhere(
+      (p) => p.kind == TastePresetKind.youthRomance,
+    );
+
+    expect(AnimeTaxonomy.presets.length, 5);
+    expect(ledger.isPresetActive(cozy), isFalse);
+    expect(ledger.togglePreset(cozy, at: base), isTrue);
+    expect(ledger.isPresetActive(cozy), isTrue);
+
+    // Toggle a second bundle containing non-starterFacets (校园 / 群像)
+    expect(ledger.togglePreset(youth, at: base), isTrue);
+    final activePortrait = RecommendationEngine.buildPortrait(
+      profile: TasteSeedProfile(),
+      ledger: ledger,
+      now: base,
+    );
+    expect(
+      activePortrait.activePresets,
+      containsAll([TastePresetKind.cozyEveryday, TastePresetKind.youthRomance]),
+    );
+    expect(
+      activePortrait.starterSeeds,
+      contains(const FacetKey(FacetKind.genre, '校园')),
+    );
+    expect(
+      activePortrait.starterSeeds,
+      contains(const FacetKey(FacetKind.theme, '群像')),
+    );
+
+    // Toggling off clears only that bundle's seeded entries
+    expect(ledger.togglePreset(cozy, at: base), isFalse);
+    expect(ledger.isPresetActive(cozy), isFalse);
+    expect(ledger.isPresetActive(youth), isTrue);
+  });
 }

@@ -56,6 +56,23 @@ final class FacetKey {
   String toString() => storageKey;
 }
 
+/// Ready-to-use taste bundles for one-tap cold-start preference selection.
+enum TastePresetKind {
+  cozyEveryday,
+  actionHype,
+  mysteryTwists,
+  sciFiFantasy,
+  youthRomance,
+}
+
+/// Immutable bundle mapping a [TastePresetKind] to canonical [FacetKey] tags.
+final class TastePreset {
+  const TastePreset({required this.kind, required this.facets});
+
+  final TastePresetKind kind;
+  final List<FacetKey> facets;
+}
+
 /// Canonical bilingual anime taxonomy mapping Bangumi, AniList, and source
 /// labels into structured [FacetKey] values without duplicating tag tables in
 /// host applications.
@@ -335,6 +352,50 @@ abstract final class AnimeTaxonomy {
     FacetKey(FacetKind.mood, '治愈'),
     FacetKey(FacetKind.mood, '热血'),
     FacetKey(FacetKind.setting, '赛博朋克'),
+  ];
+
+  /// Five ready-to-use genre bundles for instant cold-start tuning.
+  static const List<TastePreset> presets = [
+    TastePreset(
+      kind: TastePresetKind.cozyEveryday,
+      facets: [
+        FacetKey(FacetKind.genre, '日常'),
+        FacetKey(FacetKind.genre, '喜剧'),
+        FacetKey(FacetKind.mood, '治愈'),
+      ],
+    ),
+    TastePreset(
+      kind: TastePresetKind.actionHype,
+      facets: [
+        FacetKey(FacetKind.genre, '战斗'),
+        FacetKey(FacetKind.mood, '热血'),
+        FacetKey(FacetKind.genre, '冒险'),
+      ],
+    ),
+    TastePreset(
+      kind: TastePresetKind.mysteryTwists,
+      facets: [
+        FacetKey(FacetKind.genre, '悬疑'),
+        FacetKey(FacetKind.genre, '推理'),
+        FacetKey(FacetKind.genre, '惊悚'),
+      ],
+    ),
+    TastePreset(
+      kind: TastePresetKind.sciFiFantasy,
+      facets: [
+        FacetKey(FacetKind.genre, '科幻'),
+        FacetKey(FacetKind.genre, '奇幻'),
+        FacetKey(FacetKind.setting, '赛博朋克'),
+      ],
+    ),
+    TastePreset(
+      kind: TastePresetKind.youthRomance,
+      facets: [
+        FacetKey(FacetKind.genre, '恋爱'),
+        FacetKey(FacetKind.genre, '校园'),
+        FacetKey(FacetKind.theme, '群像'),
+      ],
+    ),
   ];
 
   /// Returns `true` when any title in [titles] explicitly denotes a sequel
