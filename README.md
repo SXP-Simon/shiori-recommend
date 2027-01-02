@@ -1,6 +1,6 @@
 # shiori-recommend
 
-Pure-Dart compositional anime recommendation engine and living on-device taste portrait for [Shiori](https://github.com/SXP-Simon/shiori).
+Pure-Dart compositional anime recommendation engine and living on-device taste portrait for [Shiori](https://github.com/umbrae-lab/shiori).
 
 [简体中文](README.zh-CN.md)
 

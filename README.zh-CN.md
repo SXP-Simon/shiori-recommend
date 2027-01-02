@@ -1,6 +1,6 @@
 # shiori-recommend
 
-[Shiori](https://github.com/SXP-Simon/shiori) 的纯 Dart 组成成分式番剧推荐引擎与本机立体口味画像模块。
+[Shiori](https://github.com/umbrae-lab/shiori) 的纯 Dart 组成成分式番剧推荐引擎与本机立体口味画像模块。
 
 [English](README.md)
 
